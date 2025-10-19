@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 public class BDecodeStream extends BufferedInputStream {
 
@@ -15,18 +16,21 @@ public class BDecodeStream extends BufferedInputStream {
 
     public BDecodeResult<BencoderInteger> tryDecodeInteger() throws IOException {
         if (peek() != 'i') {
-            //@TODO: Throw error
             return new BDecodeResult<>(new BMalformedDecodeException(BencoderObjectType.INTEGER, "" + peek()));
         }
 
-        char read;
+        Optional<Character> read;
         StringBuilder number = new StringBuilder();
 
-        while ((read = char_read()) != 'e') {
-            if ((int) read == -1) {
-                //@TODO: Throw error
+        while (true) {
+            read = char_read();
+
+            if (read.isEmpty())
                 return new BDecodeResult<>(new BMalformedDecodeException(BencoderObjectType.INTEGER, "END OF STREAM"));
-            }
+
+            if (read.get() == 'e')
+                break;
+
             number.append(read);
         }
 
@@ -95,16 +99,17 @@ public class BDecodeStream extends BufferedInputStream {
     }
 
     public BDecodeResult<BencoderString> tryDecodeString() throws IOException {
-        char read;
+        Optional<Character> read;
         StringBuilder sb = new StringBuilder();
-        read = char_read();
-        sb.append(read);
 
-        while ((read = char_read()) != ':') {
-            if (read == -1) {
-                //@TODO: RESET STREAM
+        while (true) {
+            read = char_read();
+            if (read.isEmpty())
                 return new BDecodeResult<>(new BMalformedDecodeException(BencoderObjectType.STRING, "END OF STREAM"));
-            }
+
+            if (read.get() == ':')
+                break;
+
             sb.append(read);
         }
 
@@ -113,11 +118,10 @@ public class BDecodeStream extends BufferedInputStream {
 
         for (int i = 0; i < length; i++) {
             read = char_read();
-            if (read == -1) {
-                //@TODO: THROW ERROR
+            if (read.isEmpty()) {
                 return new BDecodeResult<>(new BMalformedDecodeException(BencoderObjectType.STRING, "END OF STREAM"));
             }
-            sb.append(read);
+            sb.append(read.get());
         }
 
         return new BDecodeResult<>(new BencoderString(sb.toString()));
@@ -125,10 +129,9 @@ public class BDecodeStream extends BufferedInputStream {
 
     public BDecodeResult<BencoderList> tryDecodeList() throws IOException {
         ArrayList<BencoderObject<?>> list = new ArrayList<>();
-        char firstChar = char_read();
+        Optional<Character> firstChar = char_read();
 
-        if (firstChar != 'l') {
-            //@TODO: Throw error
+        if (firstChar.isEmpty()) {
             return new BDecodeResult<>(new BMalformedDecodeException(BencoderObjectType.LIST, "END OF STREAM"));
         }
         char c = peek();
@@ -168,7 +171,6 @@ public class BDecodeStream extends BufferedInputStream {
                     return new BDecodeResult<>(result.getException());
                 list.add(result.getValue());
             } else {
-                //@TODO ERROR BRUH
                 return new BDecodeResult<>(new BMalformedDecodeException(BencoderObjectType.STRING, "NONE"));
             }
 
@@ -185,7 +187,13 @@ public class BDecodeStream extends BufferedInputStream {
         return c;
     }
 
-    private char char_read() throws IOException {
-        return (char) read();
+    private Optional<Character> char_read() throws IOException {
+        int read = read();
+
+        if (read == -1) {
+            return Optional.empty();
+        }
+
+        return Optional.of((char) read);
     }
 }
